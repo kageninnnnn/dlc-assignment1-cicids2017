@@ -1,0 +1,85 @@
+feature,status,reason
+Flow ID,DROPPED,identifier / ordering field (never a model input)
+Source IP,DROPPED,identifier / ordering field (never a model input)
+Source Port,DROPPED,identifier / ordering field (never a model input)
+Destination IP,DROPPED,identifier / ordering field (never a model input)
+Destination Port,DROPPED,identifier / ordering field (never a model input)
+Timestamp,DROPPED,identifier / ordering field (never a model input)
+Protocol,RETAINED,one-hot (TCP/UDP/other)
+Flow Duration,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Total Fwd Packets,RETAINED,flow statistic; signed-log1p + RobustScaler
+Total Backward Packets,RETAINED,flow statistic; signed-log1p + RobustScaler
+Total Length of Fwd Packets,RETAINED,flow statistic; signed-log1p + RobustScaler
+Total Length of Bwd Packets,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd Packet Length Max,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd Packet Length Min,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd Packet Length Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd Packet Length Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd Packet Length Max,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd Packet Length Min,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd Packet Length Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd Packet Length Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Flow Bytes/s,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Flow Packets/s,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Flow IAT Mean,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Flow IAT Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Flow IAT Max,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Flow IAT Min,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Fwd IAT Total,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd IAT Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd IAT Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd IAT Max,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd IAT Min,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Bwd IAT Total,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd IAT Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd IAT Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd IAT Max,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd IAT Min,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd PSH Flags,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd PSH Flags,DROPPED,constant on train (zero variance)
+Fwd URG Flags,DROPPED,near-constant on train (dominant value 99.998% of rows)
+Bwd URG Flags,DROPPED,constant on train (zero variance)
+Fwd Header Length,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Bwd Header Length,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Fwd Packets/s,RETAINED,flow statistic; signed-log1p + RobustScaler
+Bwd Packets/s,RETAINED,flow statistic; signed-log1p + RobustScaler
+Min Packet Length,RETAINED,flow statistic; signed-log1p + RobustScaler
+Max Packet Length,RETAINED,flow statistic; signed-log1p + RobustScaler
+Packet Length Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Packet Length Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Packet Length Variance,RETAINED,flow statistic; signed-log1p + RobustScaler
+FIN Flag Count,RETAINED,flow statistic; signed-log1p + RobustScaler
+SYN Flag Count,DROPPED,identical to 'Fwd PSH Flags' on train (redundant)
+RST Flag Count,RETAINED,flow statistic; signed-log1p + RobustScaler
+PSH Flag Count,RETAINED,flow statistic; signed-log1p + RobustScaler
+ACK Flag Count,RETAINED,flow statistic; signed-log1p + RobustScaler
+URG Flag Count,RETAINED,flow statistic; signed-log1p + RobustScaler
+CWE Flag Count,DROPPED,near-constant on train (dominant value 99.998% of rows)
+ECE Flag Count,RETAINED,flow statistic; signed-log1p + RobustScaler
+Down/Up Ratio,RETAINED,flow statistic; signed-log1p + RobustScaler
+Average Packet Size,RETAINED,flow statistic; signed-log1p + RobustScaler
+Avg Fwd Segment Size,RETAINED,flow statistic; signed-log1p + RobustScaler
+Avg Bwd Segment Size,RETAINED,flow statistic; signed-log1p + RobustScaler
+Fwd Header Length.1,DROPPED,identical to 'Fwd Header Length' on train (redundant)
+Fwd Avg Bytes/Bulk,DROPPED,constant on train (zero variance)
+Fwd Avg Packets/Bulk,DROPPED,constant on train (zero variance)
+Fwd Avg Bulk Rate,DROPPED,constant on train (zero variance)
+Bwd Avg Bytes/Bulk,DROPPED,constant on train (zero variance)
+Bwd Avg Packets/Bulk,DROPPED,constant on train (zero variance)
+Bwd Avg Bulk Rate,DROPPED,constant on train (zero variance)
+Subflow Fwd Packets,DROPPED,identical to 'Total Fwd Packets' on train (redundant)
+Subflow Fwd Bytes,DROPPED,identical to 'Total Length of Fwd Packets' on train (redundant)
+Subflow Bwd Packets,DROPPED,identical to 'Total Backward Packets' on train (redundant)
+Subflow Bwd Bytes,RETAINED,flow statistic; signed-log1p + RobustScaler
+Init_Win_bytes_forward,DROPPED,TCP-stack/host fingerprint -> shortcut/session leakage (see audit)
+Init_Win_bytes_backward,DROPPED,TCP-stack/host fingerprint -> shortcut/session leakage (see audit)
+act_data_pkt_fwd,RETAINED,flow statistic; signed-log1p + RobustScaler
+min_seg_size_forward,RETAINED,flow statistic; signed-log1p + RobustScaler + missing indicator
+Active Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Active Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Active Max,RETAINED,flow statistic; signed-log1p + RobustScaler
+Active Min,RETAINED,flow statistic; signed-log1p + RobustScaler
+Idle Mean,RETAINED,flow statistic; signed-log1p + RobustScaler
+Idle Std,RETAINED,flow statistic; signed-log1p + RobustScaler
+Idle Max,RETAINED,flow statistic; signed-log1p + RobustScaler
+Idle Min,RETAINED,flow statistic; signed-log1p + RobustScaler

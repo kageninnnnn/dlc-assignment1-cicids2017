@@ -1,0 +1,8 @@
+# raw / intermediate data (1.4 GB) — download instructions in README
+data/*
+!data/README.md
+# python / jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
