@@ -5,11 +5,12 @@ const path = require("path");
 const {
   Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell,
   AlignmentType, WidthType, BorderStyle, ShadingType, LevelFormat, PageBreak,
-  Footer, PageNumber, HeadingLevel, ExternalHyperlink,
+  Footer, PageNumber, HeadingLevel, ExternalHyperlink, TabStopType,
 } = require("docx");
 
 const ROOT = path.resolve(__dirname, "..");
-const FIG = (f) => path.join(ROOT, "results", "figures", f);
+// A4-sized versions of the notebook figures, drawn by tools/report_figures.py
+const FIG = (f) => path.join(ROOT, "report", "figures", f);
 const FONT = "Times New Roman";
 const CONTENT_W = 9026; // A4 width 11906 - 2 x 1440 margins
 
@@ -48,7 +49,7 @@ const center = (children, o = {}) =>
   new Paragraph({ alignment: AlignmentType.CENTER, children, ...o });
 
 let figNo = 0, tabNo = 0;
-function figure(file, caption, widthPx = 600) {
+function figure(file, caption, widthPx = 602) {  // 602 px = 6.27 in = full A4 text width
   const buf = fs.readFileSync(FIG(file));
   const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); // PNG IHDR
   figNo += 1;
@@ -61,6 +62,20 @@ function figure(file, caption, widthPx = 600) {
       children: [t(`Figure ${figNo}. `, { bold: true, size: 20 }), t(caption, { italics: true, size: 20 })] }),
   ];
 }
+
+// numbered display equation: formula centred, "(n)" right-aligned on the same line
+let eqNo = 0;
+function eq(parts) {
+  eqNo += 1;
+  const runs = parts.map((x) => (typeof x === "string" ? t(x, { italics: true }) : x));
+  return new Paragraph({
+    tabStops: [{ type: TabStopType.CENTER, position: Math.round(CONTENT_W / 2) }, { type: TabStopType.RIGHT, position: CONTENT_W }],
+    spacing: { before: 80, after: 120 }, keepLines: true,
+    children: [t("\t"), ...runs, t(`\t(${eqNo})`)],
+  });
+}
+const sub = (x) => t(x, { italics: true, subScript: true });
+const sup = (x) => t(x, { italics: true, superScript: true });
 
 const border = { style: BorderStyle.SINGLE, size: 4, color: "808080" };
 const borders = { top: border, bottom: border, left: border, right: border };
@@ -174,7 +189,7 @@ const body = [
     "memorised. Conflicting labels (the same feature vector labelled both BENIGN and ATTACK, mostly PortScan) cannot be learned and " +
     "were removed. The class distribution is strongly imbalanced: BENIGN is about 88% of the Mon-Thu pool, DoS Hulk about 10%, and " +
     "several families have fewer than 100 flows (Figure 1)."),
-  ...figure("A1_class_counts.png", "Class counts after cleaning (log scale). Friday families (DDoS, PortScan, Bot) are held out as the shift slice."),
+  ...figure("A1_class_counts.png", "Class counts of the raw dataset before cleaning (log scale, all five days). Friday families (DDoS, PortScan, Bot) are later held out as the shift slice."),
 
   H3("A2. Session- and time-aware split"),
   P("Random row-level splitting is invalid for flow data: consecutive flows of the same attack session are nearly identical, so a " +
@@ -192,8 +207,9 @@ const body = [
     ], [18, 16, 12, 16, 38]),
   P("Zero overlap is enforced by assertions in the code. Two families (SQL Injection with 21 flows and Heartbleed with 11 flows) live " +
     "in so few time blocks that they could only be placed in training; Infiltration has only 2 test flows. These limitations are " +
-    "reported rather than hidden (Figure 2)."),
-  ...figure("A2_split_audit.png", "Split audit: per-family share in train/validation/test and the time-block assignment."),
+    "reported rather than hidden (Figures 2 and 3)."),
+  ...figure("A2a_split_by_class.png", "Share of every class's flows that landed in train, validation and test."),
+  ...figure("A2b_groups_timeline.png", "Assignment of every 5-minute group (Monday-Thursday) to a split; red markers show groups that contain attacks."),
 
   H3("A3. Feature engineering and leakage control"),
   PR("**Dropped (23 of 84 non-label columns):** 6 identifiers (Flow ID, Source/Destination IP, Source/Destination Port, Timestamp), " +
@@ -208,10 +224,16 @@ const body = [
     "from 0.9966 to 0.9843. That extra recall came from recognising the attacker host rather than the attack, so we accept losing it."),
   P("Two further audits were run on the training split only: a univariate AUC audit (no single kept feature separates the classes " +
     "alone; the best is Fwd IAT Max with AUC 0.916) and the burst eta-squared audit (maximum mean eta-squared among kept features is " +
-    "0.132, so no kept feature mostly encodes the session)."),
+    "0.132, so no kept feature mostly encodes the session). Eta-squared is computed inside each attack class c on the percentile " +
+    "ranks r of a feature, with the 5-minute groups g as the grouping variable (Eq. 1); 0 means the value does not depend on the " +
+    "burst, 1 means it is fully determined by it:"),
+  eq(["η", sup("2"), "(c)  =  Σ", sub("g"), " n", sub("g"), " (r̄", sub("g"), " − r̄)", sup("2"), "  /  Σ", sub("i"), " (r", sub("i"), " − r̄)", sup("2")]),
   PR("**Preprocessing (fit on train only, then frozen):** inf and negative values -> NaN; median imputation with missing-value " +
     "indicator columns; signed log1p to compress heavy tails; RobustScaler (median/IQR); clipping to [-10, 10]. Final model input: " +
-    "**73 dimensions** (60 numeric features + 10 missing indicators + 3-way one-hot Protocol). Validation, test and Friday are only transformed, never fitted."),
+    "**73 dimensions** (60 numeric features + 10 missing indicators + 3-way one-hot Protocol). Validation, test and Friday are only transformed, never fitted. " +
+    "For every numeric feature x the transformation is (Eq. 2-3), where the median and the interquartile range IQR are computed on train only:"),
+  eq(["x′  =  sign(x) · ln(1 + |x|)"]),
+  eq(["z  =  clip( (x′ − median", sub("train"), ") / IQR", sub("train"), ",  −10,  10 )"]),
 
   // ----- Part B -----
   H2("Part B. Baselines"),
@@ -231,16 +253,22 @@ const body = [
   H3("C1. Architecture"),
   P("ResidualMLP (146,387 trainable parameters): BatchNorm1d input stem -> Linear(73, 128) -> GELU -> two pre-norm residual blocks " +
     "[LayerNorm -> Linear(128, 256) -> GELU -> Dropout(0.2) -> Linear(256, 128), added to the input of the block] -> LayerNorm -> " +
-    "Linear(128, 32) bottleneck -> GELU -> Linear(32, 1) logit."),
+    "Linear(128, 32) bottleneck -> GELU -> Linear(32, 1) logit. Each residual block computes (Eq. 4), where LN is LayerNorm, " +
+    "W1 and W2 are the two linear layers, and the output probability is the sigmoid of the final logit:"),
+  eq(["h", sub("l+1"), "  =  h", sub("l"), "  +  Dropout( W", sub("2"), " · GELU( W", sub("1"), " · LN(h", sub("l"), ") ) ),      p  =  σ(logit)"]),
   B("**Residual connections** keep gradients stable and let each block learn a correction rather than a full mapping."),
   B("**BatchNorm stem + LayerNorm in the blocks** handle features with very different scales even after robust scaling."),
   B("**Dropout 0.2 and AdamW weight decay** regularise a model that sees 1.24 million training flows."),
   B("**32-unit bottleneck** compresses the representation before the output logit and limits the capacity of the head."),
   H3("C2. Training procedure"),
   B("Optimiser AdamW, batch size 4,096, cosine annealing of the learning rate, up to 30 epochs."),
-  B("Loss: focal loss (gamma = 2, alpha = 0.75) compared against weighted binary cross-entropy (pos_weight = 7.14 = benign/attack ratio in train)."),
+  B("Loss: focal loss (Eq. 6, gamma = 2, alpha = 0.75) compared against weighted binary cross-entropy (Eq. 5, w = pos_weight = 7.14 = benign/attack ratio in train)."),
   B("Early stopping on validation PR-AUC with patience 5; the best checkpoint is restored."),
-  B("Grid: learning rate {3e-4, 1e-3, 3e-3} x weight decay {1e-4, 1e-2} x loss {focal, weighted BCE} = 12 runs."),
+  B("Grid: learning rate {3e-4, 1e-3, 3e-3} x weight decay {1e-4, 1e-2} x loss {focal, weighted BCE} = 12 runs (seed 42, up to 15 epochs)."),
+  P("With y = 1 for an attack, p the predicted attack probability and p_t the probability given to the true class, the two losses are:"),
+  eq(["L", sub("wBCE"), "  =  − [ w · y · ln p  +  (1 − y) · ln(1 − p) ],      w  =  N", sub("benign"), " / N", sub("attack")]),
+  eq(["L", sub("focal"), "  =  − α", sub("t"), " · (1 − p", sub("t"), ")", sup("γ"), " · ln p", sub("t"), ",      p", sub("t"), " = p if y = 1, else 1 − p"]),
+  P("The factor (1 − p_t)^γ is close to zero for easy, confidently correct flows (the bulk of benign traffic), so training concentrates on hard and rare examples."),
   ...table("MLP tuning (top 6 of 12 configurations, sorted by validation PR-AUC).",
     ["Learning rate", "Weight decay", "Loss", "Best epoch", "Val PR-AUC", "Train time, s"],
     [
@@ -252,20 +280,27 @@ const body = [
       ["3e-4", "1e-2", "focal", "13", "0.99867", "122"],
     ], [16, 16, 18, 14, 18, 18]),
   P("All twelve configurations lie within 0.0005 PR-AUC of each other, so the architecture is not fragile. Focal loss was slightly " +
-    "better than weighted BCE at every learning rate except 3e-3, and lr = 1e-3 converged fastest. For the selected configuration the best " +
-    "validation PR-AUC was reached at epoch 8 and early stopping ended training 5 epochs later (Figure 3)."),
-  ...figure("C_learning_curves.png", "MLP learning curves for the selected configuration (three seeds)."),
+    "better than weighted BCE at every learning rate except 3e-3, and lr = 1e-3 converged fastest. In the three final runs of the " +
+    "selected configuration the best validation PR-AUC was reached at epochs 7-9 and early stopping ended training 5 epochs later; " +
+    "validation loss flattens after about epoch 6 while training loss keeps falling slowly, so early stopping ends training before " +
+    "overfitting becomes visible (Figure 4)."),
+  ...figure("C_learning_curves.png", "MLP learning curves of the selected configuration for the three seeds: focal loss on train and validation (left) and validation PR-AUC (right)."),
   P("The decision threshold was selected on validation by maximising F1 and then locked (0.60-0.71 across seeds for the MLP, " +
-    "0.84-0.86 for HGB, 0.885 for LR). Figure 4 shows that precision and recall stay high over a wide threshold range, so the " +
-    "choice is not knife-edge."),
-  ...figure("C_threshold_sweep_val.png", "Validation threshold sweep: precision, recall and F1 as a function of the decision threshold."),
+    "0.84-0.86 for HGB, 0.885 for LR). The rule is identical for every model (Eq. 7, with precision and recall from Eq. 8). Figure 5 shows " +
+    "that precision and recall stay high over a wide threshold range, so the choice is not knife-edge."),
+  eq(["t*  =  argmax", sub("t"), "  F1", sub("val"), "(t),      F1  =  2 · Precision · Recall / (Precision + Recall)"]),
+  ...figure("C_threshold_sweep_val.png", "Validation threshold sweep (seed 42): precision, recall, F1 and FPR x 100 against the threshold; solid line = locked threshold, dotted line = 0.5."),
 
   // ----- Part D -----
   H2("Part D. Evaluation, robustness and error analysis"),
   H3("D1. In-distribution test results"),
   P("Every model was trained with three seeds (42, 1024, 2026). Table 5 reports mean ± std on the test split at the locked " +
     "thresholds. PR-AUC is the primary metric because it ignores the large number of easy true negatives; FPR is reported because " +
-    "false alarms are what an analyst actually pays for."),
+    "false alarms are what an analyst actually pays for. With TP, FP, FN and TN taken from the confusion matrix (attack = positive):"),
+  eq(["Precision = TP / (TP + FP),     Recall = TP / (TP + FN),     FPR = FP / (FP + TN)"]),
+  eq(["PR-AUC  =  Σ", sub("n"), " (R", sub("n"), " − R", sub("n−1"), ") · P", sub("n")]),
+  P("PR-AUC (Eq. 9, average precision) sums precision P over the recall steps R of all thresholds, so it does not depend on the " +
+    "locked threshold. Macro F1 averages the F1 of the two classes equally; weighted F1 weights them by their number of flows."),
   ...table("Test results, mean ± std over 3 seeds (attack = positive class).",
     ["Model", "PR-AUC", "Precision", "Recall", "Macro F1", "Weighted F1", "FPR", "Train, s", "Infer., ms/1k", "Params"],
     [
@@ -273,7 +308,7 @@ const body = [
       ["HGB", "0.9990 ± 0.0000", "0.9903 ± 0.0006", "0.9915 ± 0.0004", "0.9949", "0.9982", "0.11%", "23.5", "7.56", "300 trees"],
       ["LR", "0.9473 ± 0.0000", "0.8975", "0.8766", "0.9373", "0.9775", "1.11%", "105", "0.04", "74"],
     ], [9, 13, 13, 13, 9, 9, 8, 9, 9, 10], { size: 16, boldFirst: true }),
-  ...table("Per-family detection rate on the test split (BENIGN row = false-positive rate).",
+  ...table("Per-family detection rate on the test split, seed 42 (BENIGN row = false-positive rate).",
     ["Family", "Test flows", "MLP", "HGB", "LR"],
     [
       ["BENIGN (FPR)", "232,710", "0.13%", "0.11%", "1.11%"],
@@ -291,7 +326,7 @@ const body = [
     "slightly better in-distribution). Both detect every frequent family above 92%; Logistic Regression completely misses " +
     "SSH-Patator and web attacks, which confirms that these families need non-linear decision boundaries. The MLP is about 9 times " +
     "faster at inference than HGB on CPU (0.86 vs 7.56 ms per 1,000 flows), which matters for an inline IDS."),
-  ...figure("D3_confusion_matrices.png", "Test confusion matrices at the locked validation thresholds."),
+  ...figure("D3_confusion_matrices.png", "Confusion matrices of the seed-42 models at their locked validation thresholds: Test (top) and Friday (bottom)."),
 
   H3("D2. Robustness under distribution shift"),
   P("Two shifts were tested without any retraining or threshold change: (1) the unseen Friday capture, which contains different " +
@@ -312,11 +347,11 @@ const body = [
     "thresholds on raw durations, so moving a flow across a split value flips the decision; the MLP sees log-scaled, normalised " +
     "inputs and degrades smoothly."),
   P("Unseen day: all models lose most of their recall, but precision stays above 0.96 and FPR stays below 0.1%, so the failure is " +
-    "silent (missed attacks) rather than noisy (false alarms). Per family, DDoS is detected at 53% (MLP), 61% (HGB) and 64% (LR); " +
+    "silent (missed attacks) rather than noisy (false alarms). Per family (seed 42), DDoS is detected at 53% (MLP), 61% (HGB) and 64% (LR); " +
     "PortScan at 18%, 15% and 37%; Bot at 0% for every model. The MLP also has a large seed variance on Friday (PR-AUC 0.902, 0.546 " +
     "and 0.817 for the three seeds): models that are identical in-distribution extrapolate very differently. This is the key " +
     "security finding: an in-distribution score of 0.998 says almost nothing about unseen attack families."),
-  ...figure("D2_shift.png", "Recall and PR-AUC on in-distribution test, time-dilated test and the unseen Friday slice."),
+  ...figure("D2_shift.png", "PR-AUC (top) and recall (bottom) on the in-distribution test split, the time-dilated test split and the unseen Friday; mean ± std over 3 seeds."),
 
   H3("D3. Error analysis"),
   P("Errors were studied geometrically: for each error we looked up its 10 nearest training flows in the scaled 73-dimensional " +
@@ -332,7 +367,7 @@ const body = [
     "training range, which motivates an ensemble or a review queue for disagreements."),
   PR("**Case 4 - Friday Bot.** All 1,417 Bot flows are missed by every model; their nearest training neighbours are exclusively " +
     "benign. Bot command-and-control traffic is periodic and low-volume and no similar family exists in Mon-Thu training data."),
-  ...figure("D3_error_geometry_pca.png", "PCA of the model input space: errors lie inside the other class's region (left); test flows where MLP and HGB disagree (right)."),
+  ...figure("D3_error_geometry_pca.png", "PCA of the 73-dimensional model input (seed-42 models): missed Web Brute Force flows and benign false alarms lie inside the other class's region (left); test flows where MLP and HGB disagree (right)."),
 
   H1("Conclusion"),
   P("We built a leakage-controlled pipeline for CIC-IDS2017: the full dataset was cleaned (2.83 M -> 2.23 M flows), identifiers and a " +
@@ -369,7 +404,9 @@ const body = [
   new Paragraph({ spacing: { after: 120 }, children: [t("Repository: "),
     new ExternalHyperlink({ link: REPO, children: [t(REPO, { style: "Hyperlink", color: "0563C1", underline: {} })] })] }),
   P("Reproduce: pip install -r requirements.txt, place GeneratedLabelledFlows.zip in data/raw (see data/README.md), then run " +
-    "notebooks/Assignment1_CICIDS2017.ipynb top to bottom (about 1.5 hours on 4 CPU cores)."),
+    "notebooks/Assignment1_CICIDS2017.ipynb top to bottom (about 1.5 hours on 4 CPU cores). The figures in this report are the " +
+    "notebook figures redrawn at A4 size by tools/report_figures.py, which recomputes them from the saved split and checkpoints and " +
+    "checks that every recomputed score and threshold equals the notebook results."),
   ...table("Team contribution.",
     ["Member", "Contribution"],
     [

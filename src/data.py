@@ -37,6 +37,7 @@ META_COLUMNS = ["capture", "day", "ts", "Label", "y", "session_id", "group", "sp
 
 
 def _clean_label(s: pd.Series) -> pd.Series:
+    """Normalise label strings so that the same attack always has exactly the same name."""
     # Thursday web-attack labels contain a cp1252 en-dash (0x96) -> normalise to "-"
     return s.astype(str).str.replace("\x96", "-", regex=False).str.replace("  ", " ").str.strip()
 
@@ -44,26 +45,26 @@ def _clean_label(s: pd.Series) -> pd.Series:
 def _parse_timestamp(ts: pd.Series, date: str) -> pd.Series:
     """CIC-IDS2017 timestamps are d/m/yyyy h:mm[:ss] on a 12-hour clock *without* AM/PM.
     Captures run ~08:40-17:10, so hours 1..7 are afternoon (13..19)."""
-    time_part = ts.astype(str).str.split(" ").str[1]
+    time_part = ts.astype(str).str.split(" ").str[1]      # "d/m/yyyy h:mm:ss" -> "h:mm:ss"
     parts = time_part.str.split(":", expand=True)
     h = parts[0].astype(int)
     m = parts[1].astype(int)
     s = parts[2].fillna("0").astype(float).astype(int) if parts.shape[1] > 2 else 0
-    h = np.where(h < 8, h + 12, h)
+    h = np.where(h < 8, h + 12, h)                         # 1..7 o'clock = afternoon -> 13..19
     base = pd.Timestamp(date)
     return base + pd.to_timedelta(h, unit="h") + pd.to_timedelta(m, unit="m") + pd.to_timedelta(s, unit="s")
 
 
 def load_raw(raw_dir: str, cache_path: str | None = None) -> pd.DataFrame:
     """Read the 8 daily CSVs, strip column names, normalise labels, parse timestamps."""
-    if cache_path and os.path.exists(cache_path):
+    if cache_path and os.path.exists(cache_path):     # fast path: Parquet cache from an earlier run
         return pd.read_parquet(cache_path)
     frames = []
     for path in sorted(glob.glob(os.path.join(raw_dir, "*.csv"))):
-        prefix = os.path.basename(path).split(".pcap")[0]
+        prefix = os.path.basename(path).split(".pcap")[0]   # e.g. "Monday-WorkingHours"
         cap, day, date = CAPTURES[prefix]
         df = pd.read_csv(path, encoding="latin-1", low_memory=False)
-        df.columns = [c.strip() for c in df.columns]
+        df.columns = [c.strip() for c in df.columns]        # headers have leading spaces
         n_raw = len(df)
         df = df.dropna(subset=["Label"])  # Thu-AM file has 288,602 fully empty trailer rows
         df["n_empty_rows_dropped"] = n_raw - len(df)
@@ -72,11 +73,11 @@ def load_raw(raw_dir: str, cache_path: str | None = None) -> pd.DataFrame:
         df["day"] = day
         df["ts"] = _parse_timestamp(df["Timestamp"], date)
         frames.append(df)
-    df = pd.concat(frames, ignore_index=True)
+    df = pd.concat(frames, ignore_index=True)               # one table with all 5 days
     # pandas mangles the duplicated header "Fwd Header Length" into "Fwd Header Length.1"
     for c in ["Source Port", "Destination Port", "Protocol"]:
         df[c] = df[c].astype(np.int64)
-    df["row_id"] = np.arange(len(df), dtype=np.int64)
+    df["row_id"] = np.arange(len(df), dtype=np.int64)       # stable original row order (tie-breaker)
     if cache_path:
         os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
         df.to_parquet(cache_path, index=False)
@@ -84,6 +85,7 @@ def load_raw(raw_dir: str, cache_path: str | None = None) -> pd.DataFrame:
 
 
 def feature_columns(df: pd.DataFrame) -> list[str]:
+    """Names of the raw CICFlowMeter flow-statistic columns (everything except identifiers and metadata)."""
     drop = set(ID_COLUMNS) | set(META_COLUMNS) | {"n_empty_rows_dropped"}
     return [c for c in df.columns if c not in drop]
 
@@ -97,10 +99,11 @@ def audit_table(df: pd.DataFrame, feats: list[str]) -> pd.DataFrame:
     rows = []
     for c in feats:
         v = X[c].to_numpy(dtype=np.float64)
+        # count missing and infinite values exactly (Part A.1 asks for exact counts)
         n_nan = int(np.isnan(v).sum())
         n_pinf = int(np.isposinf(v).sum())
         n_ninf = int(np.isneginf(v).sum())
-        vc = X[c].value_counts(dropna=False)
+        vc = X[c].value_counts(dropna=False)   # frequency of every value -> unique count, dominant share
         rows.append({
             "feature": c, "n_nan": n_nan, "n_pos_inf": n_pinf, "n_neg_inf": n_ninf,
             "n_unique": int(len(vc)), "top_value_share": float(vc.iloc[0] / len(v)),
@@ -113,6 +116,7 @@ def identical_columns(X: pd.DataFrame) -> list[tuple[str, str]]:
     """Pairs (kept, duplicate) of columns whose values are identical row-by-row."""
     pairs, seen = [], {}
     for c in X.columns:
+        # cheap hash of the whole column first; exact equality is only checked when hashes match
         key = pd.util.hash_pandas_object(X[c], index=False).sum()
         if key in seen and X[c].equals(X[seen[key]]):
             pairs.append((seen[key], c))
@@ -139,9 +143,11 @@ def assign_groups(df: pd.DataFrame, block_minutes: int) -> pd.Series:
     """Group = capture + time block in which the session *starts*. A session is never cut
     across two groups, so session keys cannot leak across splits."""
     order = df.sort_values("ts")
+    # the first (earliest) record of every session decides its capture and start time
     first_rows = order.drop_duplicates("session_id", keep="first").set_index("session_id")
     start_cap = df["session_id"].map(first_rows["capture"])
     start_ts = df["session_id"].map(first_rows["ts"])
+    # round the session start down to its 5-minute block, e.g. 10:07 -> "10:05"
     block = start_ts.dt.floor(f"{block_minutes}min").dt.strftime("%H:%M")
     return start_cap + "|" + block
 
@@ -156,30 +162,35 @@ def stratified_group_split(df: pd.DataFrame, targets=(0.70, 0.15, 0.15), seed: i
     (seed only breaks ties in the processing order)."""
     names = np.array(["train", "val", "test"])
     t = np.asarray(targets, dtype=float)
-    ct = pd.crosstab(df["group"], df["Label"])
+    ct = pd.crosstab(df["group"], df["Label"])   # rows = groups, columns = classes, values = flow counts
     G = ct.to_numpy(dtype=float)
-    tot = G.sum(axis=0)
+    tot = G.sum(axis=0)                          # total flows per class
     share = G / tot  # fraction of each class carried by each group
     rng = np.random.default_rng(seed)
     tie = rng.random(len(G))
+    # hardest groups first: those carrying the largest share of some class
     order = np.lexsort((tie, -share.max(axis=1)))
-    fill = np.zeros((3, G.shape[1]))
+    fill = np.zeros((3, G.shape[1]))             # flows of each class already placed in each split
     assign = np.empty(len(G), dtype=object)
     for g in order:
         gain = np.empty(3)
         for s in range(3):
+            # how many flows of each class split s still needs to reach its 70/15/15 target
             deficit = np.maximum(t[s] * tot - fill[s], 0.0)
-            useful = np.minimum(G[g], deficit) / tot
+            useful = np.minimum(G[g], deficit) / tot      # part of the group that fills the deficit
             overflow = np.maximum(G[g] - deficit, 0.0) / tot
+            # each class is normalised by its own total, so rare attacks count as much as BENIGN
             gain[s] = useful.sum() - overflow.sum()
         best = int(np.argmax(gain + 1e-12 * t))  # ties -> larger split
-        fill[best] += G[g]
+        fill[best] += G[g]                        # the whole group goes to the chosen split
         assign[g] = names[best]
+    # map every row to the split of its group
     return df["group"].map(dict(zip(ct.index, assign)))
 
 
 @dataclass
 class SplitAudit:
+    """Result of audit_split: overlap counts per split pair (all must be 0) and the class table."""
     group_overlap: dict
     session_overlap: dict
     flowid_overlap: dict
@@ -187,11 +198,15 @@ class SplitAudit:
 
 
 def audit_split(df: pd.DataFrame) -> SplitAudit:
+    """Prove the split is leak-free: count shared group / session / Flow-ID keys between every pair
+    of splits, and tabulate how the class distribution differs between Train, Validation and Test."""
     sets = {s: df.loc[df["split"] == s] for s in ["train", "val", "test"]}
+    # size of the intersection of key sets for every pair of splits
     pairs = [("train", "val"), ("train", "test"), ("val", "test")]
     g = {f"{a}&{b}": len(set(sets[a]["group"]) & set(sets[b]["group"])) for a, b in pairs}
     se = {f"{a}&{b}": len(set(sets[a]["session_id"]) & set(sets[b]["session_id"])) for a, b in pairs}
     fi = {f"{a}&{b}": len(set(sets[a]["Flow ID"]) & set(sets[b]["Flow ID"])) for a, b in pairs}
+    # per-class counts per split, row percentages, and each class's train/val/test share
     ct = pd.crosstab(df["Label"], df["split"]).reindex(columns=["train", "val", "test"]).fillna(0).astype(int)
     pct = ct / ct.sum(axis=0) * 100
     out = ct.copy()
@@ -219,7 +234,7 @@ def prepare_dataset(raw_dir: str, interim_dir: str, block_minutes: int = 5, seed
     pool_p = os.path.join(interim_dir, f"pool_b{block_minutes}_s{seed}.parquet")
     shift_p = os.path.join(interim_dir, f"shift_b{block_minutes}_s{seed}.parquet")
     log_p = os.path.join(interim_dir, f"cleaning_log_b{block_minutes}_s{seed}_v2.json")
-    if all(os.path.exists(p) for p in (pool_p, shift_p, log_p)):
+    if all(os.path.exists(p) for p in (pool_p, shift_p, log_p)):   # cached result from an earlier run
         import json
         return pd.read_parquet(pool_p), pd.read_parquet(shift_p), json.load(open(log_p))
 
@@ -227,31 +242,38 @@ def prepare_dataset(raw_dir: str, interim_dir: str, block_minutes: int = 5, seed
     feats = feature_columns(df)
     log = {"raw_rows": int(len(df)), "raw_columns": int(df.shape[1] - 5),
            "empty_rows_dropped_ThuAM": int(df["n_empty_rows_dropped"].max())}
+    # 1) chronological order, so "keep first" below keeps the earliest copy of a duplicate
     df = df.drop(columns=["n_empty_rows_dropped"]).sort_values(["ts", "row_id"]).reset_index(drop=True)
 
+    # 2) one hash per feature vector; a vector seen with more than one label is a label conflict
     h = pd.util.hash_pandas_object(df[feats], index=False).to_numpy()
     conflict = df.groupby(h)["Label"].transform("nunique").to_numpy() > 1
     log["conflicting_label_rows_dropped"] = int(conflict.sum())
     log["conflicting_label_rows_by_label"] = df.loc[conflict, "Label"].value_counts().to_dict()
     df = df.loc[~conflict]
 
+    # 3) exact duplicates of (features + label): keep the earliest occurrence
     dup = df.duplicated(subset=feats + ["Label"], keep="first")
     log["duplicate_rows_dropped"] = int(dup.sum())
     log["duplicate_rows_by_label"] = df.loc[dup, "Label"].value_counts().to_dict()
     df = df.loc[~dup].reset_index(drop=True)
     log["rows_after_cleaning"] = int(len(df))
 
-    df["y"] = (df["Label"] != "BENIGN").astype(np.int8)
+    df["y"] = (df["Label"] != "BENIGN").astype(np.int8)     # binary target: 1 = any attack
+    # 4) Monday-Thursday = in-distribution pool, Friday = held-out shift slice
     pool = df[df["day"].isin(IN_DISTRIBUTION_DAYS)].copy()
     shift = df[df["day"].isin(SHIFT_DAYS)].copy()
+    # 5) sessions -> 5-minute groups -> 70/15/15 stratified group split
     pool["session_id"] = assign_sessions(pool)
     pool["group"] = assign_groups(pool, block_minutes)
     pool["split"] = stratified_group_split(pool, seed=seed)
+    # Friday is never split; it only gets group keys for the burst-level error analysis
     shift["session_id"] = -1
     shift["group"] = shift["capture"] + "|" + shift["ts"].dt.floor(f"{block_minutes}min").dt.strftime("%H:%M")
     shift["split"] = "shift"
     log.update({"pool_rows": int(len(pool)), "shift_rows": int(len(shift)),
                 "block_minutes": block_minutes, "split_seed": seed})
+    # cache the result so later runs skip the cleaning and splitting
     pool.to_parquet(pool_p, index=False)
     shift.to_parquet(shift_p, index=False)
     import json
