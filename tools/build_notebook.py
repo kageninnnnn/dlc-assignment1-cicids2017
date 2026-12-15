@@ -42,16 +42,25 @@ pd.set_option("display.float_format", lambda v: f"{v:,.4f}")
 sns.set_theme(style="whitegrid", context="notebook")
 
 FAST = os.environ.get("DLC_FAST") == "1"   # smoke-test mode (tiny grids / subsample); final run: FAST=False
-RAW = os.path.join(ROOT, "data", "raw", "TrafficLabelling ")
+import glob
+# the official zip unpacks to "TrafficLabelling " (trailing space); Windows/macOS may drop the space
+_raw = sorted(glob.glob(os.path.join(ROOT, "data", "raw", "TrafficLabelling*")))
+RAW = next((d for d in _raw if os.path.isdir(d)), os.path.join(ROOT, "data", "raw"))
+assert glob.glob(os.path.join(RAW, "*.csv")), f"No CSV files in {RAW}: see data/README.md"
 INTERIM = os.path.join(ROOT, "data", "interim")
-FIG, TAB, CKPT = (os.path.join(ROOT, "results", d) for d in ("figures", "tables", "checkpoints"))
+# a FAST smoke run writes to results_fast/ so it never overwrites the final results/
+RES = os.path.join(ROOT, "results_fast" if FAST else "results")
+FIG, TAB, CKPT = (os.path.join(RES, d) for d in ("figures", "tables", "checkpoints"))
 for d in (FIG, TAB, CKPT): os.makedirs(d, exist_ok=True)
 SEEDS = [42, 1024, 2026]
 
 def savefig(name):
     plt.savefig(os.path.join(FIG, name), dpi=130, bbox_inches="tight")
 
-mem_gb = int(open("/proc/meminfo").read().split()[1]) / 1024**2
+try:  # total RAM, cross-platform
+    import psutil; mem_gb = psutil.virtual_memory().total / 1024**3
+except ImportError:
+    mem_gb = int(open("/proc/meminfo").read().split()[1]) / 1024**2 if os.path.exists("/proc/meminfo") else float("nan")
 HW = {"python": platform.python_version(), "torch": torch.__version__, "sklearn": sklearn.__version__,
       "pandas": pd.__version__, "numpy": np.__version__, "cpu": platform.processor() or platform.machine(),
       "logical_cpus": os.cpu_count(), "torch_threads": torch.get_num_threads(), "ram_gb": round(mem_gb, 1),
@@ -618,7 +627,7 @@ summary = {"hardware": HW, "cleaning_log": clog, "best_lr": BEST_LR, "best_hgb":
            "best_mlp": {k: (float(v) if not isinstance(v, str) else v) for k, v in BEST_MLP.items()},
            "test_mean": res[res.slice == "test"].groupby("model")[cols].mean().round(6).to_dict("index"),
            "slices_mean": {f"{m}|{s}": v for (m, s), v in res.groupby(["model", "slice"])[["PR-AUC", "Recall", "FPR"]].mean().round(6).to_dict("index").items()}}
-json.dump(summary, open(os.path.join(ROOT, "results", "summary.json"), "w"), indent=1, default=str)
+json.dump(summary, open(os.path.join(RES, "summary.json"), "w"), indent=1, default=str)
 print("saved results/summary.json")
 """)
 

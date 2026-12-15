@@ -70,15 +70,48 @@ tools/build_notebook.py   regenerates the notebook from source
 
 ## How to reproduce
 
+**Requirements:** Python 3.10+, about 5 GB free disk (data 1.5 GB, Parquet cache 0.7 GB, Python packages), 16 GB RAM (both run modes load the full dataset; peak memory use is about 11.5 GB). No GPU is needed.
+
+**1. Get the code and install the packages**
+
+macOS / Linux:
 ```bash
-python -m venv .venv && source .venv/bin/activate
+git clone https://github.com/kageninnnnn/dlc-assignment1-cicids2017.git
+cd dlc-assignment1-cicids2017
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# download + unzip the data: see data/README.md
-cd notebooks && jupyter nbconvert --to notebook --execute --inplace Assignment1_CICIDS2017.ipynb \
-    --ExecutePreprocessor.timeout=-1
 ```
 
-The full run takes about 1 h on 4 CPU cores with no GPU. Set `DLC_FAST=1` for a 5-minute smoke test on 5% of Train with tiny grids.
+Windows (PowerShell):
+```powershell
+git clone https://github.com/kageninnnnn/dlc-assignment1-cicids2017.git
+cd dlc-assignment1-cicids2017
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+**2. Get the data** (1.4 GB unpacked; see [`data/README.md`](data/README.md)). Unzip `GeneratedLabelledFlows.zip` into
+`data/raw/`, so that the eight CSV files end up in `data/raw/TrafficLabelling/` (the archive's folder name ends with a space;
+the notebook accepts either spelling).
+
+**3. Run**
+
+* **Just look at the results:** open the notebook. It is stored executed, so every output, table and figure is visible
+  without running anything (also on GitHub). Tables are in `results/tables/`, figures in `results/figures/`.
+* **Quick smoke run (`DLC_FAST=1`, about 5–6 min):** full data pipeline, 5% of Train for model fitting, tiny grids, few epochs.
+  It writes to `results_fast/`, so the final `results/` are never overwritten.
+* **Full run (about 1.5 h on 4 CPU cores):** reproduces every number in the report.
+
+```bash
+cd notebooks
+DLC_FAST=1 jupyter nbconvert --to notebook --execute Assignment1_CICIDS2017.ipynb --output fast_run.ipynb --ExecutePreprocessor.timeout=-1   # smoke run
+jupyter nbconvert --to notebook --execute --inplace Assignment1_CICIDS2017.ipynb --ExecutePreprocessor.timeout=-1                       # full run
+```
+On Windows PowerShell set the variable with `$env:DLC_FAST="1"` first. To run interactively, start `jupyter notebook`
+in the repository and open the notebook (set `DLC_FAST` before starting Jupyter for the smoke mode).
+
+The first run converts the CSVs into Parquet caches in `data/interim/`; later runs start faster.
 All randomness is seeded: the split uses seed 42, models use 42 / 1024 / 2026.
 
 ## Method summary

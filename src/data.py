@@ -78,6 +78,7 @@ def load_raw(raw_dir: str, cache_path: str | None = None) -> pd.DataFrame:
         df[c] = df[c].astype(np.int64)
     df["row_id"] = np.arange(len(df), dtype=np.int64)
     if cache_path:
+        os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
         df.to_parquet(cache_path, index=False)
     return df
 
