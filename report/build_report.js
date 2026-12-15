@@ -341,7 +341,7 @@ const body = [
     "false-positive rate, essentially matching gradient boosting (0.9990) and far above Logistic Regression (0.947)."),
   P("The robustness experiments change the picture more than the headline metric does. The MLP is clearly more stable than gradient " +
     "boosting under rate/time rescaling, but on an unseen day with new attack families every model misses most attacks (MLP recall " +
-    "0.36, HGB 0.60) and Bot traffic is missed completely, while precision remains high. For a real deployment this means: (1) the " +
+    "0.35, HGB 0.60) and Bot traffic is missed completely, while precision remains high. For a real deployment this means: (1) the " +
     "in-distribution score must not be read as field performance, (2) seed variance on shifted data must be reported, and (3) a " +
     "flow-level model should be combined with drift monitoring, periodic retraining on new families and session- or host-level " +
     "context. Main limitations: binary labels only, CICFlowMeter labelling artefacts in the original dataset, very small " +
