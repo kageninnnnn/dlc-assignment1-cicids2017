@@ -91,7 +91,7 @@ function table(caption, header, rows, widths, o = {}) {
       shading: isHead ? { fill: "D9E2F3", type: ShadingType.CLEAR, color: "auto" } : undefined,
       margins: { top: 50, bottom: 50, left: 90, right: 90 },
       children: [new Paragraph({
-        alignment: i === 0 ? AlignmentType.LEFT : AlignmentType.CENTER,
+        alignment: i === 0 || (o.leftCols || []).includes(i) ? AlignmentType.LEFT : AlignmentType.CENTER,
         children: [t(String(text), { bold: isHead || bold, size })] })],
     });
   tabNo += 1;
@@ -108,6 +108,28 @@ function table(caption, header, rows, widths, o = {}) {
     }),
     new Paragraph({ spacing: { after: 120 }, children: [] }),
   ];
+}
+
+// every dropped / retained column, grouped by decision (read from the notebook's output CSV)
+function featureTable() {
+  const rows = fs.readFileSync(path.join(ROOT, "results", "tables", "A3_feature_decisions.csv"), "utf8")
+    .trim().split("\n").slice(1).map((l) => l.match(/^([^,]*),([^,]*),(.*)$/).slice(1));
+  const pick = (f) => rows.filter(f).map((r) => r[0]);
+  const dupOf = rows.filter((r) => r[2].startsWith("identical")).map((r) => `${r[0]} (= ${r[2].split("'")[1]})`);
+  const groups = [
+    ["DROPPED: identifier / ordering field", pick((r) => r[2].startsWith("identifier"))],
+    ["DROPPED: constant on train", pick((r) => r[2].startsWith("constant"))],
+    ["DROPPED: near-constant on train (99.998% one value)", pick((r) => r[2].startsWith("near-constant"))],
+    ["DROPPED: identical to another column on train", dupOf],
+    ["DROPPED: TCP-stack / host fingerprint (shortcut)", pick((r) => r[2].startsWith("TCP-stack"))],
+    ["RETAINED: one-hot (TCP / UDP / other)", pick((r) => r[2].startsWith("one-hot"))],
+    ["RETAINED: signed log1p + RobustScaler + missing indicator", pick((r) => r[1] === "RETAINED" && r[2].includes("missing indicator"))],
+    ["RETAINED: signed log1p + RobustScaler", pick((r) => r[1] === "RETAINED" && r[2].startsWith("flow statistic") && !r[2].includes("missing indicator"))],
+  ];
+  const n = groups.reduce((a, g) => a + g[1].length, 0);
+  if (n !== rows.length) throw new Error(`feature table covers ${n} of ${rows.length} columns`);
+  return table("Decision for every one of the 84 non-label columns (fitted on train only).",
+    ["Decision", "n", "Columns"], groups.map(([d, c]) => [d, String(c.length), c.join(", ")]), [30, 5, 65], { size: 17, leftCols: [2] });
 }
 
 // ---------- title page (mirrors the template) ----------
@@ -176,13 +198,17 @@ const body = [
     [
       ["Raw flows / columns", "2,830,743 / 85", "Full dataset used"],
       ["Empty rows (Thursday-morning file)", "288,602", "Dropped at load time"],
-      ["NaN values (Flow Bytes/s)", "1,358", "-> NaN, imputed with train median + missing flag"],
-      ["+Inf values (Flow Bytes/s, Flow Packets/s)", "4,376", "-> NaN, imputed + missing flag"],
-      ["Negative values in non-negative features", "present", "-> NaN, imputed + missing flag"],
-      ["Constant columns", "8", "Dropped"],
-      ["Identical column pairs", "12", "One of each pair dropped"],
+      ["NaN values (Flow Bytes/s)", "1,358", "Imputed with train median + missing flag"],
+      ["+Inf values (Flow Bytes/s 1,509; Flow Packets/s 2,867)", "4,376", "-> NaN, imputed + missing flag"],
+      ["-Inf values", "0", "-"],
+      ["Negative values in non-negative features (11 columns, e.g. Flow IAT Min 2,891)", "3,580", "-> NaN, imputed + missing flag"],
+      ["Init_Win_bytes_forward / backward = -1 (sentinel)", "1,001,189 / 1,441,552", "Columns dropped (shortcut, A3)"],
+      ["Constant columns (one value)", "8", "Dropped"],
+      ["Near-constant columns (one value in 99.998% of train rows)", "2", "Dropped"],
+      ["Identical column pairs", "12", "4 redundant copies dropped (+1 more identical on train); other 8 pairs involve constant or near-constant columns"],
+      ["Exact duplicate records incl. identifiers", "203", "Removed by the step below"],
       ["Feature vectors with conflicting labels", "270 vectors (82,865 rows)", "All rows dropped"],
-      ["Exact feature+label duplicates", "513,951 rows", "Kept one copy"],
+      ["Feature+label duplicates (after conflict removal)", "513,951 rows", "Kept earliest copy"],
       ["Rows after cleaning", "2,233,927", "Mon-Thu pool 1,756,167; Friday 477,760"],
     ], [34, 22, 44]),
   P("Duplicates matter because they make the test set easier than reality: an identical copy of a training flow is effectively " +
@@ -208,14 +234,36 @@ const body = [
   P("Zero overlap is enforced by assertions in the code. Two families (SQL Injection with 21 flows and Heartbleed with 11 flows) live " +
     "in so few time blocks that they could only be placed in training; Infiltration has only 2 test flows. These limitations are " +
     "reported rather than hidden (Figures 2 and 3)."),
+  ...table("Class counts per split (Monday-Thursday pool) and the share of each class in train/validation/test.",
+    ["Class", "Train", "Validation", "Test", "Train / Val / Test, %"],
+    [
+      ["BENIGN", "1,085,844", "232,659", "232,710", "70.0 / 15.0 / 15.0"],
+      ["DoS Hulk", "127,922", "23,294", "21,499", "74.1 / 13.5 / 12.4"],
+      ["DoS GoldenEye", "8,143", "1,392", "751", "79.2 / 13.5 / 7.3"],
+      ["FTP-Patator", "4,079", "928", "926", "68.8 / 15.6 / 15.6"],
+      ["DoS slowloris", "3,757", "801", "825", "69.8 / 14.9 / 15.3"],
+      ["DoS Slowhttptest", "2,908", "1,256", "1,064", "55.6 / 24.0 / 20.4"],
+      ["SSH-Patator", "2,261", "476", "482", "70.2 / 14.8 / 15.0"],
+      ["Web Attack - Brute Force", "1,090", "150", "230", "74.1 / 10.2 / 15.6"],
+      ["Web Attack - XSS", "490", "83", "79", "75.2 / 12.7 / 12.1"],
+      ["Infiltration", "27", "7", "2", "75.0 / 19.4 / 5.6"],
+      ["Web Attack - Sql Injection", "21", "0", "0", "100 / 0 / 0"],
+      ["Heartbleed", "11", "0", "0", "100 / 0 / 0"],
+    ], [34, 15, 15, 13, 23], { size: 18 }),
+  P("Shift between the splits is small for frequent classes and large for rare ones. The total-variation distance of the class " +
+    "mix is 0.016 (train vs validation), 0.024 (train vs test) and 0.009 (validation vs test); for the attack families alone it is " +
+    "0.036, 0.043 and 0.023. Because whole 5-minute blocks move together, rare families are lumpy: DoS Slowhttptest is " +
+    "over-represented in validation/test (24% / 20% of its flows), DoS GoldenEye under-represented in test (7.3%), and " +
+    "Infiltration has 7 validation and 2 test flows (Table 3)."),
   ...figure("A2a_split_by_class.png", "Share of every class's flows that landed in train, validation and test."),
   ...figure("A2b_groups_timeline.png", "Assignment of every 5-minute group (Monday-Thursday) to a split; red markers show groups that contain attacks."),
 
   H3("A3. Feature engineering and leakage control"),
-  PR("**Dropped (23 of 84 non-label columns):** 6 identifiers (Flow ID, Source/Destination IP, Source/Destination Port, Timestamp), " +
-    "10 constant or near-constant columns (e.g. bulk-rate features, Bwd PSH/URG flags), 5 exact duplicates of other columns " +
-    "(e.g. Fwd Header Length.1, Subflow Fwd Packets) and the two TCP initial-window features Init_Win_bytes_forward/backward. " +
-    "**Retained: 61 flow-behaviour features** (packet sizes, inter-arrival times, flag counts, rates, active/idle times)."),
+  PR("**Dropped (23 of 84 non-label columns):** 6 identifiers, 8 constant and 2 near-constant columns, 5 columns identical to " +
+    "another column on train, and the two TCP initial-window features Init_Win_bytes_forward/backward. " +
+    "**Retained: 61 flow-behaviour features** (packet sizes, inter-arrival times, flag counts, rates, active/idle times). " +
+    "Table 4 lists every column and its decision (also saved as results/tables/A3_feature_decisions.csv)."),
+  ...featureTable(),
   P("The two Init_Win features were removed as a shortcut. They describe the operating system of the attacking host rather than " +
     "the attack: attack flows use only about 37 distinct window values (the top five cover 97.6% of attack flows) compared with " +
     "about 8,545 for benign traffic, and their within-class burst eta-squared reached 0.59, meaning their value is mostly explained " +
@@ -294,7 +342,7 @@ const body = [
   // ----- Part D -----
   H2("Part D. Evaluation, robustness and error analysis"),
   H3("D1. In-distribution test results"),
-  P("Every model was trained with three seeds (42, 1024, 2026). Table 5 reports mean ± std on the test split at the locked " +
+  P("Every model was trained with three seeds (42, 1024, 2026). Table 7 reports mean ± std on the test split at the locked " +
     "thresholds. PR-AUC is the primary metric because it ignores the large number of easy true negatives; FPR is reported because " +
     "false alarms are what an analyst actually pays for. With TP, FP, FN and TN taken from the confusion matrix (attack = positive):"),
   eq(["Precision = TP / (TP + FP),     Recall = TP / (TP + FN),     FPR = FP / (FP + TN)"]),
@@ -307,7 +355,7 @@ const body = [
       ["MLP", "0.9985 ± 0.0000", "0.9870 ± 0.0009", "0.9861 ± 0.0019", "0.9925", "0.9973", "0.14%", "112 ± 8", "0.86", "146,387"],
       ["HGB", "0.9990 ± 0.0000", "0.9903 ± 0.0006", "0.9915 ± 0.0004", "0.9949", "0.9982", "0.11%", "23.5", "7.56", "300 trees"],
       ["LR", "0.9473 ± 0.0000", "0.8975", "0.8766", "0.9373", "0.9775", "1.11%", "105", "0.04", "74"],
-    ], [9, 13, 13, 13, 9, 9, 8, 9, 9, 10], { size: 16, boldFirst: true }),
+    ], [8, 12.5, 12.5, 12.5, 9, 11, 7, 9, 9, 10], { size: 16, boldFirst: true }),
   ...table("Per-family detection rate on the test split, seed 42 (BENIGN row = false-positive rate).",
     ["Family", "Test flows", "MLP", "HGB", "LR"],
     [
