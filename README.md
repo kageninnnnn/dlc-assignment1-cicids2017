@@ -1,7 +1,7 @@
 # DLC Assignment 1: Leakage-Free Intrusion Detection on CIC-IDS2017
 
 **Course:** Deep Learning in Cybersecurity (DLC), Astana IT University, 2026–2027 · 1st Attestation, 25 pts
-**Team:** `<Student 1 — full name, group>` · `<Student 2 — full name, group>`
+**Team:** Rustam Mukanov · Sundet Nurymzhan
 
 Binary flow classification **BENIGN vs ATTACK** on the full CIC-IDS2017 flow dataset.
 We compare Logistic Regression, HistGradientBoosting and a PyTorch residual MLP on identical splits that
@@ -147,5 +147,5 @@ outputs, can explain every step at the defence).>`
 ## Team contribution
 | Member | Contribution |
 |---|---|
-| `<Student 1>` | `<e.g. Part A data audit & split, Part D shift analysis>` |
-| `<Student 2>` | `<e.g. Part B baselines, Part C MLP, Part D error analysis>` |
+| Rustam Mukanov | `<e.g. Part A data audit & split, Part D shift analysis>` |
+| Sundet Nurymzhan | `<e.g. Part B baselines, Part C MLP, Part D error analysis>` |

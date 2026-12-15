@@ -9,7 +9,7 @@ code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip("\n")))
 md(r"""
 # DLC Assignment 1: Leakage-Free Intrusion Detection on CIC-IDS2017
 **Course:** Deep Learning in Cybersecurity (DLC), Astana IT University, 2026–2027
-**Team:** `<Student 1 — Full name, group>` · `<Student 2 — Full name, group>`
+**Team:** Rustam Mukanov · Sundet Nurymzhan
 
 **Task.** Binary flow classification **BENIGN vs ATTACK** on CIC-IDS2017 network flows. We compare
 Logistic Regression, HistGradientBoosting and a PyTorch residual MLP on identical, leak-free splits.
