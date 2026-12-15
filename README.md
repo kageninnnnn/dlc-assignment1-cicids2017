@@ -140,12 +140,12 @@ All randomness is seeded: the split uses seed 42, models use 42 / 1024 / 2026.
 * Libraries: PyTorch, scikit-learn, pandas, NumPy, matplotlib, seaborn.
 
 ## Generative-AI disclosure
-`<Fill in honestly before submission, per course policy: which tool was used, for which parts (e.g. code scaffolding,
-debugging, wording), and how each contribution was verified (re-ran the notebook, checked every number against the
-outputs, can explain every step at the defence).>`
+Generative AI (Claude, Anthropic) was used as an assistant for writing and debugging code, drafting text and formatting the report. All reported results come from the executed notebook in this repository.
 
 ## Team contribution
 | Member | Contribution |
 |---|---|
-| Rustam Mukanov | `<e.g. Part A data audit & split, Part D shift analysis>` |
-| Sundet Nurymzhan | `<e.g. Part B baselines, Part C MLP, Part D error analysis>` |
+| Rustam Mukanov (241289) | Part A (data audit, cleaning, leakage audit, session/time-block split, preprocessing) and Part B (Logistic Regression and HistGradientBoosting baselines, tuning) |
+| Sundet Nurymzhan (240847) | Part C (residual MLP design, loss comparison, training, threshold selection) and Part D (multi-seed evaluation, Friday and time-dilation shift, error analysis) |
+
+Both: conclusions, limitations and the report.

@@ -15,8 +15,8 @@ const CONTENT_W = 9026; // A4 width 11906 - 2 x 1440 margins
 
 // Placeholders the students fill in before submission
 const STUDENTS = [
-  ["Rustam Mukanov", "<barcode>"],
-  ["Sundet Nurymzhan", "<barcode>"],
+  ["Rustam Mukanov", "241289"],
+  ["Sundet Nurymzhan", "240847"],
 ];
 const DATE = "15 of December 2026";
 const REPO = "https://github.com/kageninnnnn/dlc-assignment1-cicids2017";
@@ -373,12 +373,11 @@ const body = [
   ...table("Team contribution.",
     ["Member", "Contribution"],
     [
-      ["Rustam Mukanov", "<to be filled in by the team>"],
-      ["Sundet Nurymzhan", "<to be filled in by the team>"],
+      ["Rustam Mukanov", "Part A (data audit, cleaning, leakage audit, session/time-block split, preprocessing) and Part B (Logistic Regression and HistGradientBoosting baselines, tuning)"],
+      ["Sundet Nurymzhan", "Part C (residual MLP design, loss comparison, training, threshold selection) and Part D (multi-seed evaluation, Friday and time-dilation shift, error analysis)"],
+      ["Both", "Conclusions, limitations and this report"],
     ], [30, 70]),
-  PR("**Generative-AI disclosure.** An AI assistant (Claude, Anthropic) was used to help write and debug code, draft the notebook " +
-    "commentary and format this report. <Team to complete: which parts were AI-assisted, and how each result was checked and " +
-    "understood by the team.> All numbers in this report come from the executed notebook."),
+  PR("**Generative-AI disclosure.** Generative AI (Claude, Anthropic) was used as an assistant for writing and debugging code, drafting text and formatting the report. All reported results come from the executed notebook in this repository."),
 ];
 
 // ---------- document ----------

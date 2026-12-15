@@ -220,7 +220,7 @@ final = md(r"""
 * Libraries: PyTorch, scikit-learn, pandas, NumPy, matplotlib, seaborn.
 
 ## Generative-AI disclosure
-`<To be completed by the team before submission, per course policy: tool(s) used, for which parts, and how every contribution was verified.>`
+Generative AI (Claude, Anthropic) was used as an assistant for writing and debugging code, drafting text and formatting the report. All reported results come from the executed notebook in this repository.
 """)
 
 for idx in sorted(after, reverse=True):
