@@ -19,7 +19,7 @@ const STUDENTS = [
   ["Rustam Mukanov", "241289"],
   ["Sundet Nurymzhan", "240847"],
 ];
-const DATE = "15 of December 2026";
+const DATE = "17 of December 2026";
 const REPO = "https://github.com/kageninnnnn/dlc-assignment1-cicids2017";
 
 // ---------- helpers ----------
