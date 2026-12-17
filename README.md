@@ -91,7 +91,8 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-**2. Get the data** (1.4 GB unpacked; see [`data/README.md`](data/README.md)). Unzip `GeneratedLabelledFlows.zip` into
+**2. Get the data** (1.4 GB unpacked; see [`data/README.md`](data/README.md)). Create the folder `data/raw/` (`mkdir -p data/raw`; git does not
+store empty folders) and unzip `GeneratedLabelledFlows.zip` into
 `data/raw/`, so that the eight CSV files end up in `data/raw/TrafficLabelling/` (the archive's folder name ends with a space;
 the notebook accepts either spelling).
 
